@@ -104,6 +104,25 @@
                 </div>
             </div>
 
+            <!-- ============ TARGET IP CONFIGURATION ============ -->
+            <div class="target-ip-bar" id="target-ip-bar">
+                <div class="ip-icon">🎯</div>
+                <div>
+                    <div class="ip-label">Target IP Address</div>
+                    <div class="ip-sublabel">Nhập IP mục tiêu để tự động điền vào tất cả payload</div>
+                </div>
+                <div class="ip-input-wrap">
+                    <input type="text" class="ip-input" id="target-ip-input"
+                        placeholder="Ví dụ: 192.168.1.100"
+                        oninput="updateTargetIP(this.value)">
+                </div>
+                <div class="ip-status" id="ip-status">
+                    <span class="ip-status-dot"></span>
+                    <span id="ip-status-text">Chưa nhập IP</span>
+                </div>
+                <div class="ip-count" id="ip-count"></div>
+            </div>
+
             <!-- ============ DASHBOARD ============ -->
             <div class="section active" id="section-dashboard">
                 <div class="hero-banner">
@@ -1137,9 +1156,88 @@
         }
 
         function copyCmd(el) {
-            const text = el.textContent.replace('Click to copy', '').replace('Copy', '').trim();
-            navigator.clipboard.writeText(text).then(() => showToast('Copied: ' + text, 'success'));
+            // Get the resolved command text (with actual IP)
+            const text = el.getAttribute('data-cmd') || el.textContent.replace('Click to copy', '').replace('Copy', '').trim();
+            navigator.clipboard.writeText(text).then(() => showToast('📋 Đã copy — paste vào terminal rồi ấn Enter!', 'success'));
         }
+
+        // ============================================
+        // TARGET IP MANAGEMENT
+        // ============================================
+        let targetIP = '';
+
+        // Store original command templates on page load
+        const cmdTemplates = [];
+        document.addEventListener('DOMContentLoaded', () => {
+            document.querySelectorAll('.cmd-box').forEach((box, i) => {
+                // Extract raw text without the copy hint
+                const rawText = box.textContent.replace('Click to copy', '').replace('Copy', '').trim();
+                cmdTemplates.push({ element: box, template: rawText });
+            });
+        });
+
+        function updateTargetIP(ip) {
+            targetIP = ip.trim();
+            const bar = document.getElementById('target-ip-bar');
+            const status = document.getElementById('ip-status');
+            const statusText = document.getElementById('ip-status-text');
+            const countEl = document.getElementById('ip-count');
+
+            if (targetIP) {
+                bar.classList.add('has-ip');
+                status.classList.add('active');
+                statusText.textContent = targetIP;
+            } else {
+                bar.classList.remove('has-ip');
+                status.classList.remove('active');
+                statusText.textContent = 'Chưa nhập IP';
+            }
+
+            // Update all command boxes
+            let updatedCount = 0;
+            cmdTemplates.forEach(({ element, template }) => {
+                const hasPlaceholder = template.includes('TARGET_IP') || template.includes('TARGET_SUBNET');
+                if (!hasPlaceholder) return;
+
+                updatedCount++;
+
+                let resolved = template;
+                if (targetIP) {
+                    resolved = template
+                        .replace(/TARGET_SUBNET/g, targetIP.replace(/\.[0-9]+$/, '.0/24'))
+                        .replace(/TARGET_IP/g, targetIP);
+                    element.classList.add('ip-ready');
+                } else {
+                    element.classList.remove('ip-ready');
+                }
+
+                // Store resolved command for copying
+                element.setAttribute('data-cmd', resolved);
+
+                // Render with highlighted IP or placeholder
+                const copyHint = '<span class="copy-hint">Click to copy</span>';
+                if (targetIP) {
+                    let display = template
+                        .replace(/TARGET_SUBNET/g, `<span class="ip-highlight">${targetIP.replace(/\.[0-9]+$/, '.0/24')}</span>`)
+                        .replace(/TARGET_IP/g, `<span class="ip-highlight">${targetIP}</span>`);
+                    element.innerHTML = display + copyHint;
+                } else {
+                    let display = template
+                        .replace(/TARGET_SUBNET/g, '<span class="ip-placeholder">TARGET_SUBNET</span>')
+                        .replace(/TARGET_IP/g, '<span class="ip-placeholder">TARGET_IP</span>');
+                    element.innerHTML = display + copyHint;
+                }
+            });
+
+            countEl.innerHTML = targetIP 
+                ? `<strong>${updatedCount}</strong> lệnh đã cập nhật`
+                : `${updatedCount} lệnh chờ IP`;
+        }
+
+        // Initialize placeholders on load
+        document.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => updateTargetIP(''), 100);
+        });
 
         function updateFilename(input) {
             const label = document.getElementById('upload-filename');
